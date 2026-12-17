@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emissão de NFS-e - ResolveJá</title>
+<style>
+  :root { --verde: #0b5d3b; --preto: #111; --cinza: #666; --borda: #cfcfcf; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; max-width: 980px; margin: 24px auto; padding: 0 16px; color: var(--preto); }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  h2 { font-size: 17px; margin: 28px 0 8px; border-bottom: 2px solid var(--verde); padding-bottom: 4px; }
+  .sub { color: var(--cinza); font-size: 14px; margin-top: 0; }
+  .aviso { background: #fff7e0; border: 1px solid #e6c200; padding: 10px; border-radius: 6px; font-size: 14px; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; }
+  .campo label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .campo small { display: block; color: var(--cinza); font-size: 12px; margin-top: 3px; }
+  .campo.largo { grid-column: 1 / -1; }
+  input, select, textarea { width: 100%; padding: 9px; font-size: 14px; border: 1px solid var(--borda); border-radius: 6px; font-family: inherit; }
+  button { padding: 11px 20px; font-size: 15px; background: var(--verde); color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+  button:disabled { background: #999; cursor: wait; }
+  button.secundario { background: #fff; color: var(--verde); border: 1px solid var(--verde); }
+  .acoes { margin-top: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .msg { font-size: 14px; }
+  .msg.erro { color: #a11a1a; }
+  .msg.ok { color: var(--verde); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+  th { font-size: 13px; color: var(--cinza); }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .tag.enviada { background: #d8f0e2; color: var(--verde); }
+  .tag.erro { background: #f8dede; color: #a11a1a; }
+  .tag.validada { background: #e7e7e7; color: #333; }
+  pre { background: #f4f4f4; padding: 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 260px; overflow: auto; }
+  .vazio { color: var(--cinza); font-size: 14px; }
+  .pequeno { font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>Emissão de NFS-e</h1>
+<p class="sub">ResolveJá Contabilidade · uma nota por vez · ambiente: produção restrita (teste)</p>
+<p class="aviso">Ambiente de testes. Nenhuma nota aqui é de produção. O token não é gravado; a lista fica só neste navegador.
+Para testar com o ambiente de demonstração, deixe a opção <b>Enviar à SEFIN</b> marcada. Desmarque para só validar a nota, sem enviar.</p>
+
+<h2>Acesso</h2>
+<div class="grade">
+  <div class="campo largo">
+    <label for="token">Token da API</label>
+    <input id="token" type="password" autocomplete="off" placeholder="cole o token aqui">
+  </div>
+</div>
+
+<h2>Nova nota</h2>
+<div class="grade">
+  <div class="campo">
+    <label for="serie">Série</label>
+    <input id="serie" value="1" inputmode="numeric">
+  </div>
+  <div class="campo">
+    <label for="n_dps">Número da DPS</label>
+    <input id="n_dps" inputmode="numeric">
+    <small>Sugerido automaticamente a partir da última nota desta série.</small>
+  </div>
+  <div class="campo">
+    <label for="d_compet">Data de competência</label>
+    <input id="d_compet" type="date">
+  </div>
+  <div class="campo">
+    <label for="valor">Valor do serviço (R$)</label>
+    <input id="valor" inputmode="decimal" placeholder="ex.: 150,00">
+  </div>
+  <div class="campo">
+    <label for="c_trib_nac">Código de tributação nacional</label>
+    <input id="c_trib_nac" value="171901" inputmode="numeric" maxlength="6">
+    <small>171901 = contabilidade (item 17.19 da LC 116). Confirmar no Anexo I.</small>
+  </div>
+  <div class="campo">
+    <label for="op_simp_nac">Regime do prestador</label>
+    <select id="op_simp_nac">
+      <option value="3" selected>Simples Nacional (ME/EPP)</option>
+      <option value="2">Simples Nacional (não optante por ME/EPP)</option>
+      <option value="1">Não optante do Simples</option>
+    </select>
+  </div>
+  <div class="campo largo">
+    <label for="x_desc">Descrição do serviço</label>
+    <textarea id="x_desc" rows="2" placeholder="ex.: Serviços contábeis referentes a dezembro/2026"></textarea>
+  </div>
+</div>
+
+<h2>Tomador</h2>
+<div class="grade">
+  <div class="campo">
+    <label for="t_doc">CPF ou CNPJ</label>
+    <input id="t_doc" inputmode="numeric" placeholder="somente números">
+  </div>
+  <div class="campo largo">
+    <label for="t_nome">Nome ou razão social</label>
+    <input id="t_nome" placeholder="nome completo, como no cadastro da Receita">
+  </div>
+  <div class="campo">
+    <label for="t_cep">CEP</label>
+    <input id="t_cep" inputmode="numeric" placeholder="somente números">
+  </div>
+  <div class="campo">
+    <label for="t_mun">Código IBGE do município</label>
+    <input id="t_mun" value="2909802" inputmode="numeric">
+    <small>Cruz das Almas = 2909802.</small>
+  </div>
+  <div class="campo">
+    <label for="t_bairro">Bairro</label>
+    <input id="t_bairro">
+  </div>
+  <div class="campo">
+    <label for="t_rua">Logradouro</label>
+    <input id="t_rua">
+  </div>
+  <div class="campo">
+    <label for="t_num">Número</label>
+    <input id="t_num">
+  </div>
+</div>
+
+<div class="acoes">
+  <label class="msg" style="font-weight:normal"><input type="checkbox" id="enviar" checked style="width:auto"> Enviar à SEFIN (produção restrita)</label>
+  <button id="botao-emitir">Emitir nota</button>
+  <button class="secundario" id="botao-limpar" type="button">Limpar formulário</button>
+  <span id="status" class="msg"></span>
+</div>
+
+<h2>Notas emitidas neste navegador</h2>
+<div id="lista"><p class="vazio">Nenhuma nota emitida ainda.</p></div>
+
+<p class="pequeno"><a href="/">Ir para a página de teste (JSON)</a></p>
+
+<script>
+  // Dados fixos da ResolveJá (ver CLAUDE.md)
+  const PRESTADOR = {
+    cnpj_ou_cpf: '56435503000144',
+    razao_social: 'RESOLVEJA CONTABILIDADE',
+    reg_esp_trib: '0',
+    reg_ap_trib_sn: '1',
+    endereco: {
+      logradouro: 'PC Senador Themistocles',
+      numero: '502',
+      complemento: 'Sala 04 Terreo',
+      bairro: 'Centro',
+      c_mun: '2909802',
+      cep: '44380000'
+    }
+  };
+  const C_MUN_EMISSOR = '2909802';
+  const CHAVE_HISTORICO = 'nfse_emissoes_v1';
+
+  const $ = (id) => document.getElementById(id);
+  const soDigitos = (s) => (s || '').replace(/\D/g, '');
+
+  function lerHistorico() {
+    try { return JSON.parse(localStorage.getItem(CHAVE_HISTORICO)) || []; } catch (e) { return []; }
+  }
+  function gravarHistorico(lista) {
+    localStorage.setItem(CHAVE_HISTORICO, JSON.stringify(lista));
+  }
+  function proximoNumero(lista, serie) {
+    const numeros = lista.filter(n => n.serie === serie).map(n => Number(n.n_dps) || 0);
+    return (numeros.length ? Math.max(...numeros) : 0) + 1;
+  }
+  function hojeIso() {
+    const d = new Date();
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+  function mascararDoc(doc) {
+    const d = soDigitos(doc);
+    if (d.length === 11) return '***.' + d.slice(3, 6) + '.' + d.slice(6, 9) + '-' + d.slice(9);
+    if (d.length === 14) return '**.***.***/****-' + d.slice(12);
+    return '';
+  }
+  function mostrarStatus(texto, tipo) {
+    const el = $('status');
+    el.textContent = texto;
+    el.className = 'msg ' + (tipo || '');
+  }
+  function atualizarNumeroSugerido() {
+    const lista = lerHistorico();
+    const serie = $('serie').value.trim() || '1';
+    $('n_dps').value = proximoNumero(lista, serie);
+  }
+
+  function validar() {
+    const erros = [];
+    if (!$('token').value.trim()) erros.push('Informe o token.');
+    if (!/^\d+$/.test($('serie').value.trim())) erros.push('Série deve ser numérica.');
+    if (!/^\d+$/.test($('n_dps').value.trim()) || Number($('n_dps').value) < 1) erros.push('Número da DPS inválido.');
+    if (!$('d_compet').value) erros.push('Informe a data de competência.');
+    const valor = Number(($('valor').value || '').replace(/\./g, '').replace(',', '.'));
+    if (!(valor > 0)) erros.push('Valor do serviço deve ser maior que zero.');
+    if (!/^\d{6}$/.test($('c_trib_nac').value.trim())) erros.push('Código de tributação deve ter 6 dígitos.');
+    if (!$('x_desc').value.trim()) erros.push('Descreva o serviço.');
+    const doc = soDigitos($('t_doc').value);
+    if (doc.length !== 11 && doc.length !== 14) erros.push('Tomador: CPF tem 11 dígitos e CNPJ tem 14.');
+    if (!$('t_nome').value.trim()) erros.push('Informe o nome do tomador.');
+    if (!/^\d{7}$/.test($('t_mun').value.trim())) erros.push('Código IBGE do tomador deve ter 7 dígitos.');
+    return { erros, valor };
+  }
+
+  function montarCorpo(valor) {
+    const tomadorEndereco = {};
+    if ($('t_rua').value.trim()) tomadorEndereco.logradouro = $('t_rua').value.trim();
+    if ($('t_num').value.trim()) tomadorEndereco.numero = $('t_num').value.trim();
+    if ($('t_bairro').value.trim()) tomadorEndereco.bairro = $('t_bairro').value.trim();
+    tomadorEndereco.c_mun = $('t_mun').value.trim();
+    if (soDigitos($('t_cep').value)) tomadorEndereco.cep = soDigitos($('t_cep').value);
+
+    return {
+      c_mun_emissor: C_MUN_EMISSOR,
+      serie: $('serie').value.trim(),
+      n_dps: String(Number($('n_dps').value)),
+      d_compet: $('d_compet').value,
+      prestador: {
+        cnpj_ou_cpf: PRESTADOR.cnpj_ou_cpf,
+        razao_social: PRESTADOR.razao_social,
+        op_simp_nac: $('op_simp_nac').value,
+        reg_esp_trib: PRESTADOR.reg_esp_trib,
+        reg_ap_trib_sn: PRESTADOR.reg_ap_trib_sn,
+        endereco: PRESTADOR.endereco
+      },
+      tomador: {
+        cnpj_ou_cpf: soDigitos($('t_doc').value),
+        razao_social: $('t_nome').value.trim(),
+        endereco: tomadorEndereco
+      },
+      servico: {
+        c_mun_prestacao: C_MUN_EMISSOR,
+        c_trib_nac: $('c_trib_nac').value.trim(),
+        x_desc: $('x_desc').value.trim()
+      },
+      v_serv: valor,
+      iss: { trib_iss: '1', tp_ret_issqn: '1' },
+      tp_amb: '2',
+      enviar: $('enviar').checked
+    };
+  }
+
+  function rotuloStatus(item) {
+    if (!item.enviada) return ['validada', 'Validada (não enviada)'];
+    if (item.ok) return ['enviada', 'Enviada'];
+    return ['erro', 'Erro'];
+  }
+
+  function desenharLista() {
+    const lista = lerHistorico();
+    const div = $('lista');
+    div.textContent = '';
+    if (!lista.length) {
+      const p = document.createElement('p');
+      p.className = 'vazio';
+      p.textContent = 'Nenhuma nota emitida ainda.';
+      div.appendChild(p);
+      return;
+    }
+    const tabela = document.createElement('table');
+    const cab = document.createElement('tr');
+    ['Data', 'Nº DPS', 'Tomador', 'Valor', 'Status', 'SEFIN', 'Resposta'].forEach(t => {
+      const th = document.createElement('th');
+      th.textContent = t;
+      cab.appendChild(th);
+    });
+    tabela.appendChild(cab);
+
+    lista.slice().reverse().forEach(item => {
+      const tr = document.createElement('tr');
+      const celulas = [
+        new Date(item.quando).toLocaleString('pt-BR'),
+        item.serie + '/' + item.n_dps,
+        item.tomador_nome + (item.tomador_doc ? ' (' + item.tomador_doc + ')' : ''),
+        'R$ ' + Number(item.valor).toFixed(2).replace('.', ','),
+      ];
+      celulas.forEach(txt => {
+        const td = document.createElement('td');
+        td.textContent = txt;
+        tr.appendChild(td);
+      });
+
+      const tdStatus = document.createElement('td');
+      const [classe, rotulo] = rotuloStatus(item);
+      const tag = document.createElement('span');
+      tag.className = 'tag ' + classe;
+      tag.textContent = rotulo;
+      tdStatus.appendChild(tag);
+      tr.appendChild(tdStatus);
+
+      const tdSefin = document.createElement('td');
+      tdSefin.textContent = item.sefin_status || '-';
+      tr.appendChild(tdSefin);
+
+      const tdResp = document.createElement('td');
+      const detalhe = document.createElement('details');
+      const resumo = document.createElement('summary');
+      resumo.textContent = 'ver';
+      const pre = document.createElement('pre');
+      pre.textContent = item.resposta || '';
+      detalhe.appendChild(resumo);
+      detalhe.appendChild(pre);
+      tdResp.appendChild(detalhe);
+      tr.appendChild(tdResp);
+
+      tabela.appendChild(tr);
+    });
+    div.appendChild(tabela);
+  }
+
+  async function emitir() {
+    const { erros, valor } = validar();
+    if (erros.length) { mostrarStatus(erros.join(' '), 'erro'); return; }
+
+    const corpo = montarCorpo(valor);
+    const enviada = corpo.enviar;
+    const botao = $('botao-emitir');
+    botao.disabled = true;
+    mostrarStatus(enviada ? 'Enviando para a SEFIN (teste)...' : 'Validando a nota...', '');
+
+    let http = 0, texto = '', dados = null;
+    try {
+      const r = await fetch('/api/dps', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + $('token').value.trim(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(corpo)
+      });
+      http = r.status;
+      texto = await r.text();
+      try { dados = JSON.parse(texto); } catch (_) { dados = null; }
+    } catch (e) {
+      mostrarStatus('Falha de conexão com o servidor: ' + e.message, 'erro');
+      botao.disabled = false;
+      return;
+    }
+
+    const ok = http === 200 && dados && dados.ok === true;
+    const item = {
+      quando: new Date().toISOString(),
+      serie: corpo.serie,
+      n_dps: corpo.n_dps,
+      tomador_nome: corpo.tomador.razao_social,
+      tomador_doc: mascararDoc(corpo.tomador.cnpj_ou_cpf),
+      valor: valor,
+      enviada: enviada,
+      ok: ok,
+      http: http,
+      sefin_status: dados ? (dados.sefin_status ?? '') : '',
+      resposta: JSON.stringify(dados || { texto: texto }, null, 2)
+    };
+
+    const lista = lerHistorico();
+    lista.push(item);
+    gravarHistorico(lista);
+    desenharLista();
+
+    if (ok) {
+      mostrarStatus(enviada ? 'Nota ' + corpo.n_dps + ' enviada. Veja a resposta na lista.' : 'Nota ' + corpo.n_dps + ' validada.', 'ok');
+    } else {
+      const msg = dados && (dados.erro || dados.mensagem || dados.error || dados.erros_xsd)
+        ? JSON.stringify(dados.erro || dados.mensagem || dados.error || dados.erros_xsd)
+        : 'HTTP ' + http;
+      mostrarStatus('Não foi possível emitir (' + msg.slice(0, 200) + '). Veja a resposta na lista.', 'erro');
+    }
+    atualizarNumeroSugerido();
+    botao.disabled = false;
+  }
+
+  function limparFormulario() {
+    ['t_doc', 't_nome', 't_cep', 't_bairro', 't_rua', 't_num', 'valor', 'x_desc'].forEach(id => { $(id).value = ''; });
+    $('d_compet').value = hojeIso();
+    mostrarStatus('', '');
+  }
+
+  $('botao-emitir').addEventListener('click', emitir);
+  $('botao-limpar').addEventListener('click', limparFormulario);
+  $('serie').addEventListener('change', atualizarNumeroSugerido);
+  $('d_compet').value = hojeIso();
+  atualizarNumeroSugerido();
+  desenharLista();
+</script>
+</body>
+</html>
