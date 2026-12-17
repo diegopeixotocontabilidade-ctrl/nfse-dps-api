@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teste de emissão NFS-e</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; color: #111; }
+  h1 { font-size: 22px; }
+  label { display: block; font-weight: 600; margin-top: 16px; }
+  input, textarea { width: 100%; box-sizing: border-box; padding: 10px; font-size: 14px; border: 1px solid #bbb; border-radius: 6px; }
+  textarea { font-family: ui-monospace, Menlo, Consolas, monospace; min-height: 380px; }
+  button { margin-top: 16px; padding: 12px 22px; font-size: 16px; background: #0b5d3b; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+  button:disabled { background: #888; }
+  pre { background: #f4f4f4; padding: 12px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; min-height: 60px; }
+  .aviso { background: #fff7e0; border: 1px solid #e6c200; padding: 10px; border-radius: 6px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Teste de emissão de NFS-e (produção restrita)</h1>
+<p class="aviso">Ambiente de testes. Preencha os dados do JSON e clique em Enviar. O token fica só nesta página e não é gravado.</p>
+
+<label for="token">Token (NFSE_API_TOKEN)</label>
+<input id="token" type="password" autocomplete="off" placeholder="cole o token aqui">
+
+<label for="json">Dados da DPS (JSON)</label>
+<textarea id="json">{
+  "c_mun_emissor": "<código IBGE de Cruz das Almas>",
+  "serie": "1",
+  "n_dps": "1",
+  "d_compet": "2026-12-17",
+  "prestador": {
+    "cnpj_ou_cpf": "56435503000144",
+    "razao_social": "RESOLVEJA CONTABILIDADE",
+    "op_simp_nac": "<1, 2 ou 3>",
+    "reg_esp_trib": "0",
+    "reg_ap_trib_sn": "1",
+    "im": "<inscrição municipal>",
+    "endereco": {
+      "logradouro": "PC Senador Themistocles",
+      "numero": "502",
+      "complemento": "Sala 04 Terreo",
+      "bairro": "Centro",
+      "c_mun": "<código IBGE de Cruz das Almas>",
+      "cep": "44380000"
+    }
+  },
+  "tomador": {
+    "cnpj_ou_cpf": "<CNPJ ou CPF do tomador>",
+    "razao_social": "<nome do tomador>",
+    "endereco": {
+      "logradouro": "<rua>",
+      "numero": "<número>",
+      "bairro": "<bairro>",
+      "c_mun": "<código IBGE do tomador>",
+      "cep": "<CEP>"
+    }
+  },
+  "servico": {
+    "c_mun_prestacao": "<código IBGE de Cruz das Almas>",
+    "c_trib_nac": "<código de 6 dígitos da contabilidade>",
+    "x_desc": "Teste de emissão de NFS-e"
+  },
+  "v_serv": 1.00,
+  "iss": { "trib_iss": "1", "tp_ret_issqn": "1" },
+  "tp_amb": "2",
+  "enviar": true
+}</textarea>
+
+<button id="enviar">Enviar para a SEFIN (teste)</button>
+
+<h3>Resposta</h3>
+<pre id="resposta">Aguardando envio.</pre>
+
+<script>
+  const botao = document.getElementById('enviar');
+  const saida = document.getElementById('resposta');
+  botao.addEventListener('click', async () => {
+    const token = document.getElementById('token').value.trim();
+    let corpo;
+    try {
+      corpo = JSON.parse(document.getElementById('json').value);
+    } catch (e) {
+      saida.textContent = 'JSON inválido: ' + e.message;
+      return;
+    }
+    if (!token) { saida.textContent = 'Informe o token.'; return; }
+    botao.disabled = true;
+    saida.textContent = 'Enviando...';
+    try {
+      const r = await fetch('/api/dps', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(corpo)
+      });
+      const texto = await r.text();
+      let formatado = texto;
+      try { formatado = JSON.stringify(JSON.parse(texto), null, 2); } catch (_) {}
+      saida.textContent = 'HTTP ' + r.status + '\n\n' + formatado;
+    } catch (e) {
+      saida.textContent = 'Falha de conexão: ' + e.message;
+    } finally {
+      botao.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
