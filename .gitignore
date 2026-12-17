@@ -1,0 +1,5 @@
+*.pfx
+*.p12
+*.pem
+.env
+__pycache__/
