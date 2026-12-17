@@ -3,12 +3,14 @@ Endpoint serverless (Vercel Python): POST /api/dps
 
 Recebe JSON com os dados da DPS, monta o XML, valida no XSD 1.02, assina com o
 certificado A1 configurado nas variáveis de ambiente e devolve o XML assinado.
-NÃO envia para a SEFIN nesta versão.
+Opcionalmente (campo "enviar": true) envia a DPS assinada para a SEFIN:
+restrita por padrão; produção só se NFSE_AMBIENTE=producao.
 
 Variáveis de ambiente (configuradas na Vercel, nunca no código):
   NFSE_API_TOKEN      token que o cliente envia em "Authorization: Bearer <token>"
   NFSE_CERT_PFX_B64   conteúdo do .pfx codificado em base64
   NFSE_CERT_SENHA     senha do .pfx
+  NFSE_AMBIENTE       "restrita" (padrão) ou "producao"
 """
 import base64
 import json
@@ -24,6 +26,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from dps_nfse import (DPS, Endereco, Iss, Prestador, Servico, Tomador,  # noqa: E402
                       build_dps_xml, validar_xsd)
 from assinatura import assinar_dps  # noqa: E402
+from transmissao import AMBIENTES, enviar_dps  # noqa: E402
 
 MAX_BODY = 64 * 1024
 
@@ -65,7 +68,13 @@ def dict_para_dps(d: dict) -> DPS:
 
 
 def processar(d: dict, pfx_bytes: bytes, senha: str) -> dict:
+    enviar = bool(d.get("enviar", False))
+    ambiente = os.environ.get("NFSE_AMBIENTE", "restrita")
+    if ambiente not in AMBIENTES:
+        raise ValueError("NFSE_AMBIENTE inválido")
     dps = dict_para_dps(d)
+    if enviar and str(dps.tp_amb) != AMBIENTES[ambiente][1]:
+        raise ValueError(f"tp_amb deve ser {AMBIENTES[ambiente][1]} no ambiente {ambiente}")
     xml = build_dps_xml(dps)
     erros = validar_xsd(xml)
     if erros:
@@ -75,8 +84,16 @@ def processar(d: dict, pfx_bytes: bytes, senha: str) -> dict:
         f.flush()
         assinado = assinar_dps(xml, f.name, senha=senha)
     erros_pos = validar_xsd(assinado)
-    return {"ok": not erros_pos, "erros_xsd": erros_pos,
-            "xml_assinado_b64": base64.b64encode(assinado).decode()}
+    if erros_pos:
+        return {"ok": False, "erros_xsd": erros_pos}
+    saida = {"ok": True, "erros_xsd": [], "xml_assinado_b64": base64.b64encode(assinado).decode()}
+    if enviar:
+        envio = enviar_dps(assinado, pfx_bytes, senha, ambiente)
+        saida["ambiente"] = ambiente
+        saida["sefin_status"] = envio["status"]
+        saida["sefin_resposta"] = envio["resposta"]
+        saida["ok"] = envio["status"] in (200, 201)
+    return saida
 
 
 class handler(BaseHTTPRequestHandler):
